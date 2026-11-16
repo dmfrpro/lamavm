@@ -41,7 +41,7 @@
       name = "lamac";
       help = "compile or interpret Lama source with standard include paths";
       command = ''
-        exec ${perSystem.self.lama}/bin/lamac \
+        exec ${pkgs.lama}/bin/lamac \
           -I "$LAMA_DIR/runtime" -I "$LAMA_DIR/stdlib/x64" "$@"
       '';
     }
@@ -57,7 +57,7 @@
       name = "lamavm";
       help = "run bytecode on the upstream interpreter";
       command = ''
-        exec ${perSystem.self.lama}/bin/lamavm \
+        exec ${pkgs.lama}/bin/lamavm \
           -I "$LAMA_DIR/stdlib/x64" "$@"
       '';
     }
@@ -72,7 +72,7 @@
       name = "ocaml-s";
       help = "compile and run source on the recursive OCaml interpreter";
       command = ''
-        exec ${perSystem.self.lama}/bin/lamac \
+        exec ${pkgs.lama}/bin/lamac \
           -I "$LAMA_DIR/runtime" -I "$LAMA_DIR/stdlib/x64" -s "$@"
       '';
     }
@@ -95,7 +95,7 @@
   env = [
     {
       name = "LAMA_DIR";
-      value = "${perSystem.self.lama}/share/Lama";
+      value = "${pkgs.lama}/share/Lama";
     }
     {
       name = "TMPDIR";

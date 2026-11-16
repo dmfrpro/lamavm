@@ -15,6 +15,11 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    lama-flake = {
+      url = "github:dmfrpro/lama-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.blueprint.follows = "blueprint";
+    };
   };
 
   outputs =
@@ -22,5 +27,6 @@
     inputs.blueprint {
       inherit inputs;
       systems = [ "x86_64-linux" ];
+      nixpkgs.overlays = [ inputs.lama-flake.overlays.default ];
     };
 }

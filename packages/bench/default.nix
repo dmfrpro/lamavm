@@ -11,17 +11,17 @@ pkgs.writeShellApplication {
     coreutils
     nushell
     python3
-    perSystem.self.lama
+    pkgs.lama
     perSystem.self.lama-vm
   ];
   text = ''
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
 
-    export LAMA_DIR=${perSystem.self.lama}/share/Lama
-    export LAMAC=${perSystem.self.lama}/bin/lamac
+    export LAMA_DIR=${pkgs.lama}/share/Lama
+    export LAMAC=${pkgs.lama}/bin/lamac
     export ITER=${perSystem.self.lama-vm}/bin/lama-custom-vm
-    export REF=${perSystem.self.lama}/bin/lamavm
+    export REF=${pkgs.lama}/bin/lamavm
 
     WORK="$work/bench" ${pkgs.python3}/bin/python3 ${inputs.self}/scripts/bench.py "$@"
   '';

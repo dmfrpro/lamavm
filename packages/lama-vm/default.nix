@@ -1,4 +1,4 @@
-{ pkgs, perSystem, ... }:
+{ pkgs, ... }:
 
 let
   inherit (pkgs) lib;
@@ -15,7 +15,7 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
       && !(type == "directory" && lib.hasPrefix "build" (baseNameOf path));
   };
 
-  makeFlags = [ "LAMA_DIR=${perSystem.self.lama}/share/Lama" ];
+  makeFlags = [ "LAMA_DIR=${pkgs.lama}/share/Lama" ];
 
   installPhase = ''
     runHook preInstall
@@ -25,7 +25,7 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
 
   passthru.tests = import ../../nix/checks.nix {
     inherit pkgs;
-    lama = perSystem.self.lama;
+    lama = pkgs.lama;
     lama-vm = finalAttrs.finalPackage;
   };
 

@@ -1,12 +1,11 @@
 {
   pkgs,
-  perSystem,
   ...
 }:
 
 let
   inherit (pkgs) lib;
-  regressionDir = "${perSystem.self.lama.src}/regression";
+  regressionDir = "${pkgs.lama.src}/regression";
   negativeGenerator = ../../scripts/make_bad_bc.py;
 
   regressionTests = lib.mapAttrsToList (filename: _: lib.removeSuffix ".lama" filename) (

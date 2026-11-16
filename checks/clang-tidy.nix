@@ -1,6 +1,5 @@
 {
   inputs,
-  perSystem,
   pkgs,
   ...
 }:
@@ -23,7 +22,7 @@ pkgs.runCommand "clang-tidy"
     chmod -R u+w "$TMPDIR/src"
 
     make -C "$TMPDIR/src/packages/lama-vm" \
-      LAMA_DIR=${perSystem.self.lama}/share/Lama compile-commands
+      LAMA_DIR=${pkgs.lama}/share/Lama compile-commands
 
     cd "$TMPDIR/src"
     clang-tidy -p compile_commands.json packages/lama-vm/src/*.c
