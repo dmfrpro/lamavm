@@ -6,6 +6,7 @@
 #include "util.h"
 
 #include <stdint.h>
+#include <string.h>
 
 extern aint vm_stack_mem[STACK_WORDS];
 
@@ -162,6 +163,28 @@ static inline void frame_push(struct vm *vm, const struct insn *in,
 	bp[FRAME_SAVED_BASE] = (aint)vm->operand_base;
 	vm->bp = bp;
 	vm->operand_base = sp;
+}
+
+static inline void frame_tail_push(struct vm *vm, const struct insn *in,
+				   aint *args, int32_t nargs, int32_t nvalues)
+{
+	struct code_ref return_ip;
+	aint *caller_sp, *saved_bp, *saved_base, *new_args;
+
+	return_ip = (struct code_ref){
+		.unit_id = UNBOX(vm->bp[FRAME_SAVED_UNIT]),
+		.offset = UNBOX(vm->bp[FRAME_SAVED_IP]),
+	};
+	caller_sp = (aint *)vm->bp[FRAME_SAVED_SP];
+	saved_bp = (aint *)vm->bp[FRAME_SAVED_BP];
+	saved_base = (aint *)vm->bp[FRAME_SAVED_BASE];
+	new_args = caller_sp - nvalues;
+
+	memmove(new_args, args, nvalues * sizeof(*args));
+	vm_set_sp(new_args);
+	vm->bp = saved_bp;
+	vm->operand_base = saved_base;
+	frame_push(vm, in, return_ip, caller_sp, nargs);
 }
 
 static struct code_ref frame_restore(struct vm *vm)

@@ -477,6 +477,16 @@ static struct code_ref op_begin(struct vm *vm, struct insn *in)
 	return in->next;
 }
 
+static int is_tail_call(const struct insn *in)
+{
+	struct insn next;
+
+	decode_insn(unit_get(in->next.unit_id), in->next.offset, &next);
+	if (next.op == I_JMP)
+		decode_insn(unit_get(next.unit_id), next.a, &next);
+	return next.op == I_END;
+}
+
 static struct code_ref op_call(struct vm *vm, struct insn *in)
 {
 	struct code_ref next;
@@ -487,7 +497,10 @@ static struct code_ref op_call(struct vm *vm, struct insn *in)
 		next = in->next;
 	} else {
 		args = vm_args(vm, in, in->b);
-		frame_push(vm, in, in->next, args + in->b, in->b);
+		if (is_tail_call(in))
+			frame_tail_push(vm, in, args, in->b, in->b);
+		else
+			frame_push(vm, in, in->next, args + in->b, in->b);
 		next = in->target;
 	}
 
@@ -508,7 +521,12 @@ static struct code_ref op_callc(struct vm *vm, struct insn *in)
 
 	target.unit_id = UNBOX(((aint *)c)[CLOSURE_UNIT_INDEX]);
 	target.offset = UNBOX(((aint *)c)[CLOSURE_OFFSET_INDEX]);
-	frame_push(vm, in, in->next, args + in->a + CLOSURE_ARG_OFFSET, in->a);
+	if (is_tail_call(in))
+		frame_tail_push(vm, in, args, in->a,
+				in->a + CLOSURE_ARG_OFFSET);
+	else
+		frame_push(vm, in, in->next, args + in->a + CLOSURE_ARG_OFFSET,
+			   in->a);
 	return target;
 }
 
