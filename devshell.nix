@@ -54,6 +54,14 @@
       '';
     }
     {
+      name = "lama-custom-vm-unc";
+      help = "run valid bytecode without bytecode sanity checks";
+      command = ''
+        exec ${perSystem.self.lama-vm-unc}/bin/lama-custom-vm-unc \
+          -I "$LAMA_DIR/stdlib/x64" "$@"
+      '';
+    }
+    {
       name = "lamavm";
       help = "run bytecode on the upstream interpreter";
       command = ''

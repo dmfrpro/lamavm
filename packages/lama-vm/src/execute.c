@@ -337,10 +337,12 @@ static struct code_ref op_end(struct vm *vm, struct insn *in)
 	aint result;
 
 	result = vm_pop(vm, in);
+#ifndef LAMA_VM_UNCHECKED
 	if (vm_sp() != vm->operand_base)
 		die_at(insn_unit_name(in), in->raw,
 		       "END requires exactly one operand, have %zu",
 		       (size_t)(vm->operand_base - vm_sp()) + 1);
+#endif
 	if (UNBOX(vm->bp[FRAME_SAVED_IP]) < 0)
 		return code_ref_none();
 

@@ -4,6 +4,7 @@ LAMA_DIR ?= $(error LAMA_DIR is not set; run 'nix develop' first)
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 RUNTIME_DIR := $(LAMA_DIR)/runtime
 BUILD := build
+BINARY ?= lama-custom-vm
 BEAR ?= bear
 COMPILE_COMMANDS := $(ROOT)/compile_commands.json
 
@@ -15,13 +16,13 @@ VM_HEADERS := $(wildcard include/*.h)
 
 .PHONY: all clean test bench compile-commands
 
-all: $(BUILD)/lama-custom-vm
+all: $(BUILD)/$(BINARY)
 
-$(BUILD)/lama-custom-vm: $(VM_OBJS) $(BUILD)/runtime.o $(BUILD)/gc.o $(BUILD)/printf.o
+$(BUILD)/$(BINARY): $(VM_OBJS) $(BUILD)/runtime.o $(BUILD)/gc.o $(BUILD)/printf.o
 	$(CC) $(CFLAGS) -o $@ $^
 
 $(BUILD)/%.o: src/%.c $(VM_HEADERS) | $(BUILD)
-	$(CC) $(CFLAGS) -Iinclude -I$(RUNTIME_DIR) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Iinclude -I$(RUNTIME_DIR) -c $< -o $@
 
 $(BUILD)/runtime.o: $(RUNTIME_DIR)/runtime.c | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNTIME_FLAGS) -c $< -o $@

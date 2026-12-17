@@ -41,6 +41,7 @@ static void decode_var(struct decoder *d, struct insn *in)
 	in->kind = kind;
 	in->a = v;
 
+#ifndef LAMA_VM_UNCHECKED
 	if (kind != K_GLO) {
 		if (v < 0)
 			die_at(unit_name(u), d->start, "negative %s index %d",
@@ -66,6 +67,7 @@ static void decode_var(struct decoder *d, struct insn *in)
 	} else if (v < 0) {
 		(void)external_string_at(u, v, d->start);
 	}
+#endif
 }
 
 static void decode_begin(struct decoder *d, struct insn *in)
@@ -75,12 +77,14 @@ static void decode_begin(struct decoder *d, struct insn *in)
 
 	na = reader_i32(reader);
 	nl = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 	if (na < 0)
 		die_at(unit_name(unit_get(reader->unit_id)), d->start,
 		       "BEGIN with negative argument count %d", na);
 	if (nl < 0)
 		die_at(unit_name(unit_get(reader->unit_id)), d->start,
 		       "BEGIN with negative local count %d", nl);
+#endif
 
 	in->op = d->opcode == BC_BEGIN ? I_BEGIN : I_BEGINC;
 	in->a = na;
@@ -90,10 +94,12 @@ static void decode_begin(struct decoder *d, struct insn *in)
 	d->cur_ncaps = 0;
 	if (d->opcode == BC_BEGINC) {
 		nc = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (nc < 0)
 			die_at(unit_name(unit_get(reader->unit_id)), d->start,
 			       "BEGIN_CLOSURE with negative capture count %d",
 			       nc);
+#endif
 
 		in->imm = nc;
 		d->cur_ncaps = nc;
@@ -110,14 +116,17 @@ static void decode_closure(struct decoder *d, struct insn *in)
 
 	t = reader_i32(reader);
 	nc = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 	if (nc < 0)
 		die_at(unit_name(u), d->start,
 		       "CLOSURE with negative capture count %d", nc);
+#endif
 
 	in->op = I_CLOSURE;
 	in->a = t;
 	in->b = nc;
 	in->caps = reader->pos;
+#ifndef LAMA_VM_UNCHECKED
 	if (t < 0)
 		(void)external_string_at(u, t, d->start);
 
@@ -150,6 +159,9 @@ static void decode_closure(struct decoder *d, struct insn *in)
 			(void)external_string_at(u, v, d->start);
 		}
 	}
+#else
+	reader->pos += (size_t)nc * (1 + sizeof(int32_t));
+#endif
 }
 
 static void decode_instruction(struct decoder *d, struct insn *in)
@@ -174,14 +186,18 @@ static void decode_instruction(struct decoder *d, struct insn *in)
 		v = reader_i32(reader);
 		in->op = I_STRING;
 		in->str = v;
+#ifndef LAMA_VM_UNCHECKED
 		(void)string_at(u, v, start);
+#endif
 		break;
 	case BC_SEXP:
 		s = reader_i32(reader);
 		cnt = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (cnt < 0)
 			die_at(unit_name(u), start,
 			       "SEXP with negative field count %d", cnt);
+#endif
 
 		in->op = I_SEXP;
 		in->str = s;
@@ -237,9 +253,11 @@ static void decode_instruction(struct decoder *d, struct insn *in)
 		break;
 	case BC_CALLC:
 		v = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (v < 0)
 			die_at(unit_name(u), start,
 			       "CALLC with negative argument count %d", v);
+#endif
 
 		in->op = I_CALLC;
 		in->a = v;
@@ -247,22 +265,28 @@ static void decode_instruction(struct decoder *d, struct insn *in)
 	case BC_CALL:
 		t = reader_i32(reader);
 		na = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (na < 0)
 			die_at(unit_name(u), start,
 			       "CALL with negative argument count %d", na);
+#endif
 
 		in->op = I_CALL;
 		in->a = t;
 		in->b = na;
+#ifndef LAMA_VM_UNCHECKED
 		if (t < 0)
 			(void)external_string_at(u, t, start);
+#endif
 		break;
 	case BC_TAG:
 		s = reader_i32(reader);
 		cnt = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (cnt < 0)
 			die_at(unit_name(u), start,
 			       "TAG with negative field count %d", cnt);
+#endif
 
 		in->op = I_TAG;
 		in->str = s;
@@ -271,9 +295,11 @@ static void decode_instruction(struct decoder *d, struct insn *in)
 		break;
 	case BC_ARRAY:
 		v = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (v < 0)
 			die_at(unit_name(u), start,
 			       "ARRAY with negative length %d", v);
+#endif
 
 		in->op = I_ARRAY;
 		in->a = v;
@@ -298,22 +324,30 @@ static void decode_instruction(struct decoder *d, struct insn *in)
 		break;
 	case BC_BARRAY:
 		v = reader_i32(reader);
+#ifndef LAMA_VM_UNCHECKED
 		if (v < 0)
 			die_at(unit_name(u), start,
 			       "BARRAY with negative element count %d", v);
+#endif
 
 		in->op = I_BARRAY;
 		in->a = v;
 		break;
 	case BC_EOF:
 		in->op = I_EOF;
+#ifndef LAMA_VM_UNCHECKED
 		if (reader->pos != u->code_size)
 			die_at(unit_name(u), start,
 			       "unexpected bytes after the EOF opcode (%zu bytes)",
 			       u->code_size - reader->pos);
+#endif
 		break;
 	default:
+#ifdef LAMA_VM_UNCHECKED
+		__builtin_unreachable();
+#else
 		die_at(unit_name(u), start, "unknown opcode 0x%02X", opc);
+#endif
 	}
 }
 
@@ -343,9 +377,11 @@ void decode_insn(struct unit *u, int32_t offset, struct insn *in)
 {
 	struct decoder d;
 
+#ifndef LAMA_VM_UNCHECKED
 	if (offset < 0 || (size_t)offset >= u->code_size)
 		die("%s: instruction pointer is outside the code section",
 		    unit_name(u));
+#endif
 	decoder_init(&d, u, (size_t)offset);
 	decode_reader(&d, in);
 }
@@ -360,10 +396,13 @@ void decode_capture(const struct insn *in, int32_t index, struct capture *cap)
 	memset(cap, 0, sizeof(*cap));
 	cap->kind = reader_u8(&reader);
 	cap->index = reader_i32(&reader);
+#ifndef LAMA_VM_UNCHECKED
 	if (cap->kind == K_GLO && cap->index < 0)
 		(void)external_string_at(u, cap->index, in->raw);
+#endif
 }
 
+#ifndef LAMA_VM_UNCHECKED
 static int is_boundary(const int32_t *owners, int32_t offset, size_t code_size)
 {
 	return offset >= 0 && (size_t)offset < code_size - 1 &&
@@ -459,3 +498,9 @@ void unit_validate(struct unit *u)
 	u->validated = 1;
 	meta_scope_end(scope);
 }
+#else
+void unit_validate(struct unit *u)
+{
+	u->validated = 1;
+}
+#endif

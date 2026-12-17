@@ -39,6 +39,16 @@ static void unit_name_of(const char *path, char name[PATH_MAX])
 		name[n - extension_len] = '\0';
 }
 
+static void validate_unit(struct unit *u)
+{
+#ifndef LAMA_VM_UNCHECKED
+	if (!u->validated)
+		unit_validate(u);
+#else
+	(void)u;
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	const char *file = NULL;
@@ -78,7 +88,7 @@ int main(int argc, char **argv)
 
 	unit_name_of(file, name);
 	main_unit = unit_load(file, name);
-	unit_validate(unit_get(main_unit));
+	validate_unit(unit_get(main_unit));
 
 	for (i = 0; i < unit_count(); i++) {
 		u = unit_at(i);
@@ -93,8 +103,7 @@ int main(int argc, char **argv)
 				continue;
 
 			dep = unit_find_file(import, dir);
-			if (!unit_get(dep)->validated)
-				unit_validate(unit_get(dep));
+			validate_unit(unit_get(dep));
 		}
 	}
 

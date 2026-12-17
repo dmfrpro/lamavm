@@ -47,6 +47,15 @@ static inline const char *insn_unit_name(const struct insn *in)
 	return unit_name(unit_get(in->unit_id));
 }
 
+#ifdef LAMA_VM_UNCHECKED
+static inline void vm_require(const struct vm *vm, const struct insn *in,
+			      int32_t n)
+{
+	(void)vm;
+	(void)in;
+	(void)n;
+}
+#else
 static _Noreturn void vm_underflow(const struct insn *in, int32_t n,
 				   size_t available)
 {
@@ -70,6 +79,7 @@ static inline void vm_require(const struct vm *vm, const struct insn *in,
 	if (__builtin_expect(available < (size_t)n, 0))
 		vm_underflow(in, n, available);
 }
+#endif
 
 static inline aint *vm_args(struct vm *vm, const struct insn *in, int32_t n)
 {

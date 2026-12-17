@@ -155,6 +155,7 @@ static size_t read_file(const char *path, size_t *size)
 
 const char *string_at(const struct unit *u, int32_t off, size_t where)
 {
+#ifndef LAMA_VM_UNCHECKED
 	const char *s;
 
 	if ((size_t)off >= u->strings_size)
@@ -168,6 +169,10 @@ const char *string_at(const struct unit *u, int32_t off, size_t where)
 		       "string at offset %d is not NUL-terminated", off);
 
 	return s;
+#else
+	(void)where;
+	return (const char *)unit_image(u) + BC_HEADER_SIZE + (size_t)off;
+#endif
 }
 
 const char *external_string_at(const struct unit *u, int32_t ref, size_t where)
@@ -224,25 +229,35 @@ static struct unit_layout unit_parse_header(struct unit *u)
 	const uint8_t *magic;
 	int32_t version, strings_size, globals_count, imports_count, pubs_count;
 
+#ifndef LAMA_VM_UNCHECKED
 	if (u->image_size < BC_HEADER_SIZE)
 		die("%s: short bytecode header (%zu bytes, need %d)",
 		    unit_path(u), u->image_size, BC_HEADER_SIZE);
+#endif
 
 	reader_init(&reader, u->id, unit_image(u), u->image_size, 0);
 	magic = reader_read(&reader, BC_MAGIC_SIZE);
+#ifndef LAMA_VM_UNCHECKED
 	if (memcmp(magic, "LaMa", BC_MAGIC_SIZE) != 0)
 		die("%s: bad magic, expected \"LaMa\"", unit_path(u));
+#endif
 
 	version = reader_i32(&reader);
+#ifndef LAMA_VM_UNCHECKED
 	if (version != BC_FORMAT_VERSION)
 		die("%s: unsupported bytecode version %d (expected %d)",
 		    unit_path(u), version, BC_FORMAT_VERSION);
+#else
+	(void)magic;
+	(void)version;
+#endif
 
 	strings_size = reader_i32(&reader);
 	globals_count = reader_i32(&reader);
 	imports_count = reader_i32(&reader);
 	pubs_count = reader_i32(&reader);
 
+#ifndef LAMA_VM_UNCHECKED
 	if (strings_size < 0)
 		die("%s: negative string table size %d", unit_path(u),
 		    strings_size);
@@ -255,19 +270,21 @@ static struct unit_layout unit_parse_header(struct unit *u)
 	if (pubs_count < 0)
 		die("%s: negative public symbols count %d", unit_path(u),
 		    pubs_count);
-
+#endif
 	layout.strings_end = BC_HEADER_SIZE + (uint64_t)strings_size;
 	layout.imports_end = layout.strings_end +
 			     (uint64_t)BC_IMPORT_SIZE * (uint64_t)imports_count;
 	layout.pubs_end = layout.imports_end +
 			  (uint64_t)BC_PUB_SIZE * (uint64_t)pubs_count;
 
+#ifndef LAMA_VM_UNCHECKED
 	if (layout.pubs_end > u->image_size)
 		die("%s: truncated file: need %llu bytes, have %zu",
 		    unit_path(u), (unsigned long long)layout.pubs_end,
 		    u->image_size);
 	if (layout.pubs_end == u->image_size)
 		die("%s: missing code section", unit_path(u));
+#endif
 
 	u->strings_size = (size_t)strings_size;
 	u->globals_count = (size_t)globals_count;
@@ -276,12 +293,14 @@ static struct unit_layout unit_parse_header(struct unit *u)
 	u->code_offset = (size_t)layout.pubs_end;
 	u->code_size = u->image_size - layout.pubs_end;
 
+#ifndef LAMA_VM_UNCHECKED
 	if (u->code_size > INT32_MAX)
 		die("%s: code section is too large: %zu bytes", unit_path(u),
 		    u->code_size);
 	if (unit_code(u)[u->code_size - 1] != BC_EOF)
 		die("%s: code section does not end with the EOF opcode (0xFF)",
 		    unit_path(u));
+#endif
 
 	return layout;
 }
@@ -291,8 +310,10 @@ static void unit_parse_imports(struct unit *u, uint64_t strings_end)
 	struct byte_reader reader;
 	int32_t *imports;
 	size_t handle, id = u->id;
-	size_t import_off, imports_size;
-	size_t i;
+	size_t imports_size;
+#ifndef LAMA_VM_UNCHECKED
+	size_t import_off, i;
+#endif
 
 	if (u->imports_count > SIZE_MAX / sizeof(*imports))
 		die("too many imports in unit %s", unit_name(u));
@@ -303,20 +324,26 @@ static void unit_parse_imports(struct unit *u, uint64_t strings_end)
 	imports = meta_get(handle);
 	reader_init(&reader, id, unit_image(u), u->image_size, 0);
 	reader_seek(&reader, (size_t)strings_end);
+#ifndef LAMA_VM_UNCHECKED
 	import_off = reader.pos;
+#endif
 	memcpy(imports, reader_read(&reader, imports_size), imports_size);
+#ifndef LAMA_VM_UNCHECKED
 	for (i = 0; i < u->imports_count; i++) {
 		(void)string_at(u, imports[i], import_off);
 		import_off += BC_IMPORT_SIZE;
 	}
+#endif
 }
 
 static void unit_parse_public(struct unit *u, size_t i, size_t pub_off)
 {
 	struct byte_reader reader;
 	struct pubsym *pub;
+#ifndef LAMA_VM_UNCHECKED
 	const char *name;
 	size_t j;
+#endif
 
 	reader_init(&reader, u->id, unit_image(u), u->image_size, 0);
 	reader_seek(&reader, pub_off);
@@ -325,6 +352,7 @@ static void unit_parse_public(struct unit *u, size_t i, size_t pub_off)
 	pub->offset = reader_i32(&reader);
 	pub->flag = reader_u8(&reader);
 	pub->unit_id = u->id;
+#ifndef LAMA_VM_UNCHECKED
 	name = string_at(u, pub->name, pub_off);
 
 	if (pub->flag > PUB_GLOBAL)
@@ -349,6 +377,9 @@ static void unit_parse_public(struct unit *u, size_t i, size_t pub_off)
 			   name) == 0)
 			die_at(unit_name(u), pub_off,
 			       "duplicate public symbol \"%s\"", name);
+#endif
+	if (pub->flag == PUB_FUNCTION)
+		pub->entry = pub->offset;
 }
 
 static void unit_parse_publics(struct unit *u, uint64_t imports_end)
