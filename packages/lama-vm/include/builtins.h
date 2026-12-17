@@ -5,6 +5,7 @@
 
 struct builtin {
 	const char *name;
+	int32_t arity;
 
 	aint (*fn)(aint *, int);
 };

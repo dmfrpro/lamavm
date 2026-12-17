@@ -24,6 +24,14 @@ ROOT = Path(__file__).resolve().parent.parent
 NEGATIVE_GENERATOR = Path(
     os.environ.get("NEGATIVE_GENERATOR", ROOT / "scripts" / "make_bad_bc.py")
 )
+SYNTHETIC_GENERATOR = Path(__file__).resolve().with_name("synthetic_cases.py")
+EXPECTED_SKIPS = {
+    "test054": "compile",
+    "test110": "compile",
+    "test111": "reference",
+    "test803": "reference",
+}
+BYTECODE_REFERENCE_SKIPS = {"test111"}
 
 
 @dataclass
@@ -120,6 +128,10 @@ class Runner:
 
     def regression(self, name: str, expect_skip: str | None = None) -> Outcome:
         self.results = {}
+        synthetic = synthetic_cases()
+        if name in synthetic:
+            return self.synthetic(name, synthetic[name])
+        expect_skip = expect_skip or EXPECTED_SKIPS.get(name)
         source = self.regression_dir / f"{name}.lama"
         input_path = self.regression_dir / f"{name}.input"
         if not input_path.exists():
@@ -143,23 +155,26 @@ class Runner:
             return self.outcome("fail", f"{name}: expected upstream compilation to fail")
 
         reference = self.reference(source, name, input_path)
-        self.results["ocaml-s"] = reference
+        reference_skipped = False
         if reference.returncode:
             message = diagnostic(reference.stderr)
-            if expect_skip == "reference":
+            if expect_skip == "reference" and name in BYTECODE_REFERENCE_SKIPS:
+                reference_skipped = True
+            elif expect_skip == "reference":
                 return self.outcome(
                     "skip",
                     f"{name}: reference recursive interpreter exited "
                     f"{reference.returncode}: {message}",
                 )
-            if expect_skip:
+            elif expect_skip:
                 return self.outcome("fail", f"{name}: unexpected reference failure")
-            return self.outcome(
-                "skip",
-                f"{name}: reference recursive interpreter exited {reference.returncode}",
-            )
-        if expect_skip == "reference":
-            return self.outcome("fail", f"{name}: expected reference interpreter to fail")
+            else:
+                return self.outcome(
+                    "skip",
+                    f"{name}: reference recursive interpreter exited {reference.returncode}",
+                )
+        else:
+            self.results["ocaml-s"] = reference
 
         upstream = self.upstream(name, input_path)
         custom = self.custom(name, input_path)
@@ -176,20 +191,23 @@ class Runner:
                 "fail", f"{name}: lama-custom-vm {reason}: {diagnostic(custom.stderr)}"
             )
 
-        expected = normalize(reference.stdout)
+        expected = normalize(upstream.stdout if reference_skipped else reference.stdout)
         if expected != normalize(upstream.stdout) or expected != normalize(custom.stdout):
             (self.work / f"{name}.expected").write_text(expected)
             (self.work / f"{name}.actual").write_text(normalize(custom.stdout))
+            reference_output = (
+                "SKIP" if reference_skipped else show_output(reference.stdout)
+            )
             return self.outcome(
                 "fail",
-                f"{name}: output mismatch\nocaml-s: {show_output(reference.stdout)}\n"
+                f"{name}: output mismatch\nocaml-s: {reference_output}\n"
                 f"lamavm: {show_output(upstream.stdout)}\n"
                 f"custom-vm: {show_output(custom.stdout)}",
             )
-        return self.outcome(
-            "pass",
-            f"{name}: {show_output(custom.stdout)}",
-        )
+        message = f"{name}: {show_output(custom.stdout)}"
+        if reference_skipped:
+            message += f"; ocaml-s SKIP: {diagnostic(reference.stderr)}"
+        return self.outcome("pass", message)
 
     def negative(self, name: str, case: object) -> Outcome:
         self.results = {}
@@ -227,13 +245,56 @@ class Runner:
             f"{name}: custom={result.time_ns}ns diagnostic: {show_output(result.stderr)}",
         )
 
+    def synthetic(self, name: str, case: tuple[object, bytes, str | None]) -> Outcome:
+        self.results = {}
+        make_unit, expected, upstream_error = case
+        bytecode = self.work / f"{name}.bc"
+        bytecode.write_bytes(make_unit())
+        input_path = Path("/dev/null")
+        upstream = self.upstream(name, input_path)
+        custom = self.custom(name, input_path)
+        self.results["custom-vm"] = custom
+        if custom.returncode:
+            reason = "timed out" if custom.timed_out else f"exited {custom.returncode}"
+            return self.outcome(
+                "fail", f"{name}: lama-custom-vm {reason}: {diagnostic(custom.stderr)}"
+            )
+        if normalize(custom.stdout) != normalize(expected):
+            return self.outcome(
+                "fail",
+                f"{name}: expected {show_output(expected)!r}, got "
+                f"{show_output(custom.stdout)!r}",
+            )
+        if upstream.returncode:
+            error = diagnostic(upstream.stderr)
+            if upstream_error and upstream_error in error:
+                return self.outcome(
+                    "pass", f"{name}: {show_output(custom.stdout)}; upstream SKIP: {error}"
+                )
+            reason = "timed out" if upstream.timed_out else f"exited {upstream.returncode}"
+            return self.outcome("fail", f"{name}: lamavm {reason}: {error}")
+        self.results["lamavm"] = upstream
+        if normalize(upstream.stdout) != normalize(expected):
+            return self.outcome(
+                "fail",
+                f"{name}: lamavm output mismatch: expected {show_output(expected)!r}, "
+                f"got {show_output(upstream.stdout)!r}",
+            )
+        return self.outcome("pass", f"{name}: {show_output(custom.stdout)}")
+
 
 def regression_names(runner: Runner) -> list[str]:
-    return sorted(path.stem for path in runner.regression_dir.glob("test*.lama"))
+    names = {path.stem for path in runner.regression_dir.glob("test*.lama")}
+    names.update(synthetic_cases())
+    return sorted(names)
 
 
 def negative_cases() -> dict[str, object]:
     return runpy.run_path(str(NEGATIVE_GENERATOR))["CASES"]
+
+
+def synthetic_cases() -> dict[str, tuple[object, bytes, str | None]]:
+    return runpy.run_path(str(SYNTHETIC_GENERATOR))["CASES"]
 
 
 VM_ORDER = ("custom-vm", "lamavm", "ocaml-s")

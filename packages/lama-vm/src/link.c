@@ -42,12 +42,21 @@ static void link_call(struct insn *in)
 	name = external_string_at(u, in->a, in->raw);
 	p = pub_find(name, PUB_FUNCTION);
 	if (p) {
+		decode_insn(unit_get(p->unit_id), p->entry, &target);
 		if (in->op == I_CLOSURE) {
-			decode_insn(unit_get(p->unit_id), p->entry, &target);
 			if (in->b != target.imm)
 				die_at(unit_name(u), in->raw,
 				       "CLOSURE capture count %d does not match target capture count %d",
 				       in->b, (int)target.imm);
+		} else {
+			if (target.op != I_BEGIN)
+				die_at(unit_name(u), in->raw,
+				       "CALL target \"%s\" does not point to BEGIN",
+				       name);
+			if (in->b != target.a)
+				die_at(unit_name(u), in->raw,
+				       "CALL argument count %d does not match target argument count %d",
+				       in->b, target.a);
 		}
 		in->target = (struct code_ref){ p->unit_id, p->entry };
 		return;
@@ -61,6 +70,10 @@ static void link_call(struct insn *in)
 	if (!in->bi)
 		die_at(unit_name(u), in->raw,
 		       "undefined external function \"%s\"", name);
+	if (in->bi->arity >= 0 && in->b != in->bi->arity)
+		die_at(unit_name(u), in->raw,
+		       "builtin \"%s\" expects %d arguments, got %d", name,
+		       in->bi->arity, in->b);
 }
 
 static void link_global(struct insn *in)

@@ -7,6 +7,7 @@ let
   inherit (pkgs) lib;
   regressionDir = "${pkgs.lama.src}/regression";
   negativeGenerator = ../../scripts/make_bad_bc.py;
+  syntheticGenerator = ../../scripts/synthetic_cases.py;
 
   regressionTests = lib.mapAttrsToList (filename: _: lib.removeSuffix ".lama" filename) (
     lib.filterAttrs (
@@ -18,11 +19,15 @@ let
     builtins.split ''@case\("([^"]+)"\)'' (builtins.readFile negativeGenerator)
   );
 
+  syntheticTests = lib.concatMap (part: if builtins.isList part then part else [ ]) (
+    builtins.split ''@case\([[:space:]]*"([^"]+)"'' (builtins.readFile syntheticGenerator)
+  );
+
   testRows =
     map (name: {
       suite = "regression";
       test = name;
-    }) regressionTests
+    }) (regressionTests ++ syntheticTests)
     ++ map (name: {
       suite = "malformed-input";
       test = name;

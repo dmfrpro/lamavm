@@ -351,17 +351,6 @@ static struct code_ref op_end(struct vm *vm, struct insn *in)
 	return next;
 }
 
-static struct code_ref op_ret(struct vm *vm, struct insn *in)
-{
-	struct code_ref next;
-
-	if (UNBOX(vm->bp[FRAME_SAVED_IP]) < 0)
-		return code_ref_none();
-
-	next = frame_restore(vm);
-	return next;
-}
-
 static struct code_ref op_drop(struct vm *vm, struct insn *in)
 {
 	(void)vm_pop(vm, in);
@@ -486,7 +475,7 @@ static int is_tail_call(const struct insn *in)
 	decode_insn(unit_get(in->next.unit_id), in->next.offset, &next);
 	if (next.op == I_JMP)
 		decode_insn(unit_get(next.unit_id), next.a, &next);
-	return next.op == I_END;
+	return next.op == I_END || next.op == I_RET;
 }
 
 static struct code_ref op_call(struct vm *vm, struct insn *in)
@@ -658,7 +647,7 @@ static const opcode_handler handlers[UINT8_MAX + 1] = {
 	[I_STA] = op_sta,
 	[I_JMP] = op_jmp,
 	[I_END] = op_end,
-	[I_RET] = op_ret,
+	[I_RET] = op_end,
 	[I_DROP] = op_drop,
 	[I_DUP] = op_dup,
 	[I_SWAP] = op_swap,
@@ -699,9 +688,17 @@ void run(struct unit *entry)
 	struct vm vm = { 0 };
 	struct insn in;
 	struct code_ref code = { entry->id, 0 };
+	aint *args;
+	int32_t i;
 
 	decode_insn(entry, code.offset, &in);
-	frame_push(&vm, &in, code_ref_none(), vm_sp(), in.a);
+	if (in.op != I_BEGIN)
+		die_at(insn_unit_name(&in), in.raw,
+		       "program entry must be BEGIN");
+	args = vm_reserve(&in, in.a);
+	for (i = 0; i < in.a; i++)
+		args[i] = BOX(0);
+	frame_push(&vm, &in, code_ref_none(), args + in.a, in.a);
 	while (code.offset >= 0) {
 		link_insn(&in);
 		code = in.handler(&vm, &in);

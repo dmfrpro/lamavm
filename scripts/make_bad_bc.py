@@ -364,6 +364,19 @@ def _():
     return with_code(code)
 
 
+@case("entry_closure")
+def _():
+    return with_code(bytes([0x53]) + i32(0, 0, 0) + bytes([0x10]) + i32(0) + bytes([0x16, 0xFF]))
+
+
+@case("builtin_arity_mismatch")
+def _():
+    return with_code(
+        bytes([0x52]) + i32(0, 0) + bytes([0x56]) + i32(-1, 0) + bytes([0x16, 0xFF]),
+        strings=b"write\0",
+    )
+
+
 def main():
     outdir = sys.argv[1] if len(sys.argv) > 1 else "build/negative"
     names = sys.argv[2:] or list(CASES)

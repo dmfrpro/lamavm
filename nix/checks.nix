@@ -9,17 +9,9 @@ let
   lamaData = "${lama}/share/Lama";
   regressionDir = "${lama.src}/regression";
   negativeGenerator = ../scripts/make_bad_bc.py;
+  syntheticGenerator = ../scripts/synthetic_cases.py;
   testRunner = ../scripts;
   testPython = pkgs.python3;
-
-  compileSkips = [
-    "test054"
-    "test110"
-  ];
-  referenceSkips = [
-    "test111"
-    "test803"
-  ];
 
   inputs = [
     lama
@@ -33,7 +25,6 @@ let
     {
       name,
       suite,
-      expectSkip ? null,
     }:
     pkgs.runCommand "lama-vm-${name}"
       {
@@ -50,8 +41,7 @@ let
         export TABLE_RENDERER=${testRunner}/render_tables.nu
         ${testPython}/bin/python3 ${testRunner}/test.py ${suite} ${name} \
           --work "$TMPDIR/work" \
-          --status-file "$out/status" \
-          ${lib.optionalString (expectSkip != null) "--expect-skip ${expectSkip}"}
+          --status-file "$out/status"
       '';
 
   regressionFiles = lib.filterAttrs (
@@ -62,18 +52,11 @@ let
     filename: _:
     let
       name = lib.removeSuffix ".lama" filename;
-      expectSkip =
-        if builtins.elem name compileSkips then
-          "compile"
-        else if builtins.elem name referenceSkips then
-          "reference"
-        else
-          null;
     in
     {
       name = "regression-${name}";
       value = mkTest {
-        inherit name expectSkip;
+        inherit name;
         suite = "regression";
       };
     }
@@ -92,5 +75,19 @@ let
       };
     }) negativeNames
   );
+
+  syntheticNames = lib.concatMap (part: if builtins.isList part then part else [ ]) (
+    builtins.split ''@case\([[:space:]]*"([^"]+)"'' (builtins.readFile syntheticGenerator)
+  );
+
+  syntheticChecks = lib.listToAttrs (
+    map (name: {
+      name = "regression-${name}";
+      value = mkTest {
+        inherit name;
+        suite = "regression";
+      };
+    }) syntheticNames
+  );
 in
-regressionChecks // negativeChecks
+regressionChecks // syntheticChecks // negativeChecks
